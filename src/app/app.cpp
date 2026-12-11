@@ -31,6 +31,8 @@
 #include "platform/mac_layer.h"
 #include "platform/windowless.h"
 #include "race/course_ahead.h"
+#include "audio/music_ahead.h"
+#include "audio/song_cache.h"
 #include "race/custom_paints.h"
 #include "race/exact_setup.h"
 #include "race/replay_library.h"
@@ -877,6 +879,8 @@ void App::close_disc() {
     texture_pack::set_pack(nullptr);
     race::set_custom_paints(nullptr);
     race::forget_program_data();
+    audio::forget_music_ahead();
+    audio::song_cache().clear(); // (Switch: the songs kept in memory; their threads stop)
     race::forget_course_ahead(); // its thread reads this disc and uses the GPU context
     vfs_.reset();
     disc_.reset();

@@ -107,6 +107,7 @@ RaceScreen::~RaceScreen() {
         if (ss_msaa_ > 1 && app_->gpu()) app_->gpu()->set_msaa(ss_msaa_);
     }
     if (view_) view_->release_picture_targets(); // (the race's or replay's pictures, Super Sampled PS2's size too: off the GPU now)
+    if (config_unsaved_) app_->save_config(); // (the race's song changes, kept in memory until now)
     app_->remember_race_scale();
     silence(*app_);
     music_.stop(app_->audio());
