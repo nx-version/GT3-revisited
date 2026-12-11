@@ -54,6 +54,9 @@ IniDocument IniDocument::parse(std::string_view text) {
 
 std::optional<IniDocument> IniDocument::load(const std::string& path) {
     auto bytes = read_host_file(path);
+#if defined(__SWITCH__)
+    if (!bytes && !host_path_exists(path)) bytes = read_host_file(path + ".tmp"); // (save() cut short, below)
+#endif
     if (!bytes) return std::nullopt;
     return parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
 }
@@ -71,7 +74,16 @@ std::string IniDocument::serialize() const {
 
 bool IniDocument::save(const std::string& path) const {
     std::string text = serialize();
-    return write_host_file(path, ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()));
+    const ByteSpan bytes(reinterpret_cast<const u8*>(text.data()), text.size());
+#if defined(__SWITCH__)
+    // Into ".tmp", then in its place: a write stopped half way (the program closed, the power gone) leaves the old
+    // file or the new one, not an empty one (load() reads ".tmp" when the file is missing).
+    const std::string tmp = path + ".tmp";
+    if (!write_host_file(tmp, bytes)) return write_host_file(path, bytes);
+    if (host_rename(tmp, path)) return true;
+    host_remove(tmp);
+#endif
+    return write_host_file(path, bytes);
 }
 
 const IniDocument::Section* IniDocument::find(std::string_view section) const {
