@@ -1,5 +1,6 @@
 #include "render/gpu_context.h"
 #include "render/cinema_pass.h"
+#include "platform/hooks.h"
 #include "base/texel_hash.h"
 
 #include "base/flight_recorder.h"
@@ -1102,6 +1103,7 @@ void GpuContext::warm_pipelines() {
     }
     LOG_INFO("3D pipelines to warm: %zu", keys.size());
     warm_thread_ = std::thread([this, keys = std::move(keys)] {
+        platform::background_thread();
         const u64 t0 = SDL_GetTicksNS();
         int made = 0;
         for (const PipelineKey& k : keys) {
