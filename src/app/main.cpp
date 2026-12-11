@@ -5,6 +5,7 @@
 #include "app/app.h"
 #include "app/gles_probe.h"
 #include "app/launch_help.h"
+#include "base/log.h"
 #include "base/log_file.h"
 #include "net/join_link.h"
 
@@ -12,7 +13,24 @@
 
 #include "platform/hooks.h"
 
+#include <exception>
+
 using gt3r::App;
+
+// f(), on the Switch with what threw in the log (no crash report on a console) instead of an abort.
+template <class F> static SDL_AppResult logged(const char* what, F&& f) {
+#if defined(__SWITCH__)
+    try {
+        return f();
+    } catch (const std::exception& e) {
+        LOG_ERROR("App::%s threw: %s", what, e.what());
+        return SDL_APP_FAILURE;
+    }
+#else
+    (void)what;
+    return f();
+#endif
+}
 
 #ifdef SDL_PLATFORM_WINDOWS
 // Laptops with two GPUs (NVIDIA Optimus, AMD switchable graphics) run the game on the fast one.
@@ -37,12 +55,16 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
         if (gt3r::net::is_join_link(argv[i]) && gt3r::net::hand_over_join_link(argv[i])) return SDL_APP_SUCCESS;
     auto* app = new App();
     *state = app;
-    return app->init(argc, argv) ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
+    return logged("init", [&] { return app->init(argc, argv) ? SDL_APP_CONTINUE : SDL_APP_FAILURE; });
 }
 
-SDL_AppResult SDL_AppIterate(void* state) { return static_cast<App*>(state)->iterate(); }
+SDL_AppResult SDL_AppIterate(void* state) {
+    return logged("iterate", [&] { return static_cast<App*>(state)->iterate(); });
+}
 
-SDL_AppResult SDL_AppEvent(void* state, SDL_Event* event) { return static_cast<App*>(state)->event(*event); }
+SDL_AppResult SDL_AppEvent(void* state, SDL_Event* event) {
+    return logged("event", [&] { return static_cast<App*>(state)->event(*event); });
+}
 
 void SDL_AppQuit(void* state, SDL_AppResult) {
     if (auto* app = static_cast<App*>(state)) {
