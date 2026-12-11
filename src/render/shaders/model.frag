@@ -311,7 +311,9 @@ vec3 env_color(vec3 dir) {
 // grade2.z 2 the tables are the app's own (DrawOptions::PostGrade::table, texture u_sphere).
 vec3 grade_table(float i, float inv) {
     // An app's own table (grade2.z 2): the three levels for input i, texel i of u_sphere.
+#ifndef GT3R_UAM // (uam: read in gt3_grade instead)
     if (u.grade2.z > 1.5) return floor(texelFetch(u_sphere, ivec2(int(i), 0), 0).rgb * 255.0 + 0.5);
+#endif
     float t = (i / 255.0 - u.grade2.x) * inv;
     if (i > 0.5) t = clamp(t, 0.0, 1.0);
     vec3 g = clamp(u.grade.rgb, 0.0, 1.0);
@@ -319,6 +321,29 @@ vec3 grade_table(float i, float inv) {
 }
 
 vec3 gt3_grade(vec3 c) {
+#ifdef GT3R_UAM
+    // The same in integers for the Switch's deko3d build: uam (deko3d's shader compiler) got the float form below wrong
+    // for some inputs (cyan specks over the race picture on hardware).
+    ivec3 bi = ivec3(floor(clamp(c, 0.0, 1.0) * 255.0 + 0.5));
+    float di = u.grade2.y - u.grade2.x;
+    float invi = di == 0.0 ? 0.0 : 1.0 / di;
+    ivec3 lri = ivec3(grade_table(float(bi.r), invi)), lgi = ivec3(grade_table(float(bi.g), invi)),
+          lbi = ivec3(grade_table(float(bi.b), invi));
+    // An app's own table: read here, not in grade_table, as uam compiled the early return around that read wrongly
+    // (gray specks over the race picture on hardware, also with no table given).
+    if (u.grade2.z > 1.5) {
+        lri = ivec3(floor(texelFetch(u_sphere, ivec2(bi.r, 0), 0).rgb * 255.0 + 0.5));
+        lgi = ivec3(floor(texelFetch(u_sphere, ivec2(bi.g, 0), 0).rgb * 255.0 + 0.5));
+        lbi = ivec3(floor(texelFetch(u_sphere, ivec2(bi.b, 0), 0).rgb * 255.0 + 0.5));
+    }
+    int spi = int(min(128.0 * u.grade.w, 255.0));
+    int mi = max(128 - spi, 0);
+    vec3 wi = vec3(0.30, 0.59, 0.11);
+    ivec3 offi = ivec3(floor(float(mi) * wi)), diagi = ivec3(floor(clamp(float(spi) + float(mi) * wi, 0.0, 255.0)));
+    ivec3 o = ((lri * ivec3(diagi.r, offi.r, offi.r)) >> 7) + ((lgi * ivec3(offi.g, diagi.g, offi.g)) >> 7) +
+              ((lbi * ivec3(offi.b, offi.b, diagi.b)) >> 7);
+    return vec3(min(o, ivec3(255))) / 255.0;
+#else
     vec3 b = floor(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
     float d = u.grade2.y - u.grade2.x;
     float inv = d == 0.0 ? 0.0 : 1.0 / d;
@@ -332,6 +357,7 @@ vec3 gt3_grade(vec3 c) {
     vec3 gg = floor(lg * vec3(off.g, diag.g, off.g) / 128.0);
     vec3 bb = floor(lb * vec3(off.b, off.b, diag.b) / 128.0);
     return min(r + gg + bb, vec3(255.0)) / 255.0;
+#endif
 }
 
 #ifdef RESAMPLE
