@@ -2,7 +2,7 @@
 """Compiles the renderer's shaders to deko3d DKSH modules for the Switch's Deko3D build (GT3R_DEKO).
 
 The sources are the Vulkan GLSL ones (src/render/shaders/*.vert|frag) and the variants are
-compile_shaders.py's SHADERS list (with the GLSL ES build's extra definitions: the same limits apply).
+compile_shaders.py's SHADERS list (with the GLSL ES build's extra definitions: the same limits apply) and DEKO_ONLY.
 uam (devkitPro's deko3d shader compiler) takes GLSL 4.60 with plain bindings, so each source gets:
   - its variant's #defines after #version,
   - set = N removed from layouts (deko3d binds per stage: uniform buffer N = binding N, texture N =
@@ -19,11 +19,18 @@ import subprocess
 import sys
 
 
+# Only this build has these (GpuContext::make_shader): model.frag without discard, the general and the PLAIN one
+# (PipelineKey::no_kill: the GPU tests the depth before shading), and the post passes' own (PipelineKey::post).
+DEKO_ONLY = [("model_frag_nokill", "model.frag", ["NO_KILL"], []),
+             ("model_frag_plain_nokill", "model.frag", ["PLAIN", "NO_KILL"], []),
+             ("model_frag_post", "model.frag", ["POST"], [])]
+
+
 def shader_list(shader_dir):
     tree = ast.parse(open(os.path.join(shader_dir, "compile_shaders.py"), encoding="utf-8").read())
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SHADERS" for t in node.targets):
-            return ast.literal_eval(node.value)
+            return ast.literal_eval(node.value) + DEKO_ONLY
     raise SystemExit("compile_shaders.py: no SHADERS list")
 
 

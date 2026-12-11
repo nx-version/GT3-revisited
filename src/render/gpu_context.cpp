@@ -201,6 +201,10 @@ bool GpuContext::init(SDL_Window* window, const GpuOptions& options) {
     fs_resample_ = make_shader(Stage::ResampleFragment);
     fs_fx_ = make_shader(Stage::FxFragment);
     fs_no_color_ = make_shader(Stage::NoColorFragment);
+    // (null where the variants are not generated: only the Switch's deko3d build has them)
+    fs_nokill_ = make_shader(Stage::NoKillFragment);
+    fs_plain_nokill_ = make_shader(Stage::PlainNoKillFragment);
+    fs_post_ = make_shader(Stage::PostFragment);
     if (!vs_ || !vs_clipped_ || !fs_ || !fs_plain_ || !fs_filter_ || !fs_resample_ || !fs_fx_ || !fs_no_color_)
         return false;
     vs_copy_ = make_shader(Stage::CopyVertex);
@@ -266,6 +270,9 @@ GpuContext::~GpuContext() {
         if (fs_resample_) SDL_ReleaseGPUShader(device_, fs_resample_);
         if (fs_fx_) SDL_ReleaseGPUShader(device_, fs_fx_);
         if (fs_no_color_) SDL_ReleaseGPUShader(device_, fs_no_color_);
+        if (fs_nokill_) SDL_ReleaseGPUShader(device_, fs_nokill_);
+        if (fs_plain_nokill_) SDL_ReleaseGPUShader(device_, fs_plain_nokill_);
+        if (fs_post_) SDL_ReleaseGPUShader(device_, fs_post_);
     }
     if (renderer_) SDL_DestroyRenderer(renderer_); // releases the window claim
     if (device_) SDL_DestroyGPUDevice(device_);
@@ -280,6 +287,28 @@ SDL_GPUShader* GpuContext::make_shader(Stage stage) {
                                        GT3R_SHADER_CODE(model_frag_copy),  GT3R_SHADER_CODE(no_color_frag),
                                        GT3R_SHADER_CODE(model_frag_half)};
     if (stage == Stage::NoColorFragment) return create_shader(kCode[size_t(stage)], false, 0, 0);
+    if (stage == Stage::PostFragment) {
+#if GT3R_DEKO
+        ShaderCode code{};
+        code.dksh = shaders::model_frag_post_dksh, code.dksh_size = sizeof(shaders::model_frag_post_dksh);
+        return create_shader(code, false, 3, 1);
+#else
+        return nullptr;
+#endif
+    }
+    if (stage == Stage::NoKillFragment || stage == Stage::PlainNoKillFragment) {
+#if GT3R_DEKO
+        // (Only the Switch's deko3d build has these so far: the other backends' are not generated yet.)
+        ShaderCode code{};
+        if (stage == Stage::NoKillFragment)
+            code.dksh = shaders::model_frag_nokill_dksh, code.dksh_size = sizeof(shaders::model_frag_nokill_dksh);
+        else
+            code.dksh = shaders::model_frag_plain_nokill_dksh, code.dksh_size = sizeof(shaders::model_frag_plain_nokill_dksh);
+        return create_shader(code, false, 3, 1);
+#else
+        return nullptr;
+#endif
+    }
     const bool vertex = stage == Stage::Vertex || stage == Stage::ClippedVertex || stage == Stage::CopyVertex;
     // Vertex: transforms, GT3 per-vertex lighting. Fragment: the texture, the environment cube,
     // the sphere map.
@@ -701,6 +730,24 @@ std::vector<PipelineKey> warm_keys() {
             k.single = one_sample, k.resample = true;
             keys.push_back(k);
         }
+    // The same with model.frag's NO_KILL variants (PipelineKey::no_kill): the draws View3D finds nothing of discarded
+    // (warm_pipelines leaves them out where the variants do not exist). Not the clipped, the turned copies', the rare
+    // sampling's, the wet road's, the depth of field's, the depth reset's or the post passes': they never draw with them.
+    const size_t n = keys.size();
+    for (size_t i = 0; i < n; ++i) {
+        PipelineKey k = keys[i];
+        if (k.clipped || k.spin_copy || k.fx || k.gs_filter || k.resample || k.depth_reset || k.single) continue;
+        k.no_kill = true;
+        keys.push_back(k);
+    }
+    // The post passes' keys with model.frag's POST variant (View3D::encode_post: opaque or blended, in the one-sample
+    // picture or the main target; warm_pipelines leaves them out where the variant does not exist).
+    for (bool one_sample : {true, false})
+        for (BlendMode b : {BlendMode::Opaque, BlendMode::Alpha}) {
+            PipelineKey k;
+            k.blend = b, k.cull = CullMode::None, k.depth_write = false, k.single = one_sample, k.post = true;
+            keys.push_back(k);
+        }
     return keys;
 }
 
@@ -738,6 +785,8 @@ void GpuContext::warm_pipelines() {
         for (const PipelineKey& k : keys) {
             if (warm_stop_) return;
             if (k.spin_copy && !spin_copies()) continue;
+            if (k.no_kill && !no_kill()) continue;
+            if (k.post && !post_shader()) continue;
             made += build_pipeline(k);
         }
         LOG_INFO("3D pipelines warmed: %d in %.0f ms", made, double(SDL_GetTicksNS() - t0) / 1e6);
@@ -766,11 +815,11 @@ SDL_GPUGraphicsPipeline* GpuContext::pipeline(const PipelineKey& key) {
     const u64 t0 = SDL_GetTicksNS();
     SDL_GPUGraphicsPipeline* p = create_pipeline(key);
     LOG_INFO("3D pipeline built on first use in %.0f ms: blend %d, cull %d, depth write %d, lines %d, coverage %d, "
-             "alpha %d, spin copy %d, spin mask %d, depth only %d, depth reset %d, fx %d, plain %d, gs filter %d, resample %d, "
+             "alpha %d, no kill %d, spin copy %d, spin mask %d, depth only %d, depth reset %d, fx %d, plain %d, gs filter %d, resample %d, "
              "single %d, clipped %d, depth bias %d, half samples %d, prepass %d, transmission %d, stencil %d, cover %d, "
              "cover alpha %d, alpha fill %d",
              double(SDL_GetTicksNS() - t0) / 1e6, int(key.blend), int(key.cull), int(key.depth_write), int(key.lines),
-             int(key.coverage), int(key.alpha), int(key.spin_copy), int(key.spin_mask), int(key.depth_only), int(key.depth_reset),
+             int(key.coverage), int(key.alpha), int(key.no_kill), int(key.spin_copy), int(key.spin_mask), int(key.depth_only), int(key.depth_reset),
              int(key.fx), int(key.plain), int(key.gs_filter), int(key.resample), int(key.single), int(key.clipped),
              int(key.depth_bias), int(key.half_samples), int(key.prepass), int(key.transmission), int(key.stencil), int(key.cover),
              int(key.cover_alpha), int(key.alpha_fill));
@@ -924,8 +973,10 @@ SDL_GPUGraphicsPipeline* GpuContext::create_pipeline(const PipelineKey& key) {
                            : key.half_samples ? fs_half_
                            : key.fx        ? fs_fx_
                            : key.gs_filter ? fs_filter_
-                           : key.plain     ? fs_plain_
-                                           : fs_;
+                           : key.post && fs_post_ ? fs_post_
+                           : key.plain     ? (key.no_kill && fs_plain_nokill_ ? fs_plain_nokill_ : fs_plain_)
+                           : key.no_kill && fs_nokill_ ? fs_nokill_
+                                                       : fs_;
     info.vertex_input_state.vertex_buffer_descriptions = &vb;
     info.vertex_input_state.num_vertex_buffers = 1;
     info.vertex_input_state.vertex_attributes = attrs;

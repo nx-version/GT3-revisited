@@ -279,6 +279,7 @@ vec4 dof_sample() {
 }
 #endif
 
+#ifndef POST // (the post variant's main() above needs none of these)
 float fog_amount() {
 #ifndef PLAIN
     if (u.fog_params.w < 0.5) {
@@ -360,12 +361,16 @@ void shade() {
         float ta = wheel_texture(v_uv).a;
         float under_ref = u.params.x >= 2.0 ? u.params.x - 2.0 : u.params.x;
         if (under_ref >= 0.0 && ta <= under_ref) ta = u.env_c1.w;
+#ifndef NO_KILL
         else if (u.params.x >= 2.0) discard;
+#endif
         float ad = v_color.a * ta;
         // GS TEST.DATE with DATM 0: only where Ad < 0x80 (0x80 = 1.0 here), not on texels at full
         // reflectivity. (The 0x80 an earlier reflection pass leaves: the decoder drops the
         // triangles such a pass repeats.)
+#ifndef NO_KILL
         if (u.output_mode.w > 0.5 && ad > 254.0 / 255.0) discard;
+#endif
         vec3 n = normalize(v_normal);
         if (!gl_FrontFacing) n = -n;
         vec3 view = normalize(v_world - u.camera_pos.xyz);
@@ -411,7 +416,9 @@ void shade() {
     }
     // Alpha test: discard alpha <= x; x >= 2: the inverse (keep only alpha <= x - 2), the
     // second half of a GS AFAIL = RGB_ONLY primitive.
+#ifndef NO_KILL
     if (u.params.x >= 0.0 && (u.params.x < 2.0 ? c.a <= u.params.x : c.a > u.params.x - 2.0)) discard;
+#endif
 #ifdef PLAIN
     if (u.params.y < 0.5) c.rgb *= v_lit; // GT3's VU lighting, as below
 #else
@@ -483,7 +490,21 @@ bool faded_out() {
     return u.wheel_blur.z > 0.0 ? t >= u.wheel_blur.z : t < 1.0 + u.wheel_blur.z;
 }
 
+#endif // !POST
+
 void main() {
+#ifdef POST
+    // POST (PipelineKey::post): View3D::encode_post's draws (params.w = 5) only: shade()'s post branch, the same
+    // expressions in the same order. What the general main() does first cannot take effect there: encode_post pushes zeroed
+    // vertex uniforms but the identity matrices (u.fog.w = 0 and u.far_clip.x = 0, so model.vert's drop is 0 and
+    // v_fog_w.y is 0), zeroed fragment uniforms but the grade (wheel_blur.z = 0: faded_out() is false), and the post branch
+    // reads none of v_color, v_lit and v_fog. The lines after shade() stay as they are.
+    vec3 c = texture(u_tex, v_uv).rgb;
+    if (u.grade2.z > 0.5) c = gt3_grade(c);
+    o_color = vec4(c, u.tint.a);
+    o_color.rgb = o_color.rgb + o_color.rgb * u.picture.x - u.picture.y;
+    if (u.output_mode.x > 0.5) o_color.rgb = floor(clamp(o_color.rgb, 0.0, 1.0) * (255.0 / 8.0) + 1e-4) * (8.0 / 255.0);
+#else
 #ifdef RESAMPLE
     o_color = dof_sample();
 #else
@@ -494,7 +515,13 @@ void main() {
     // DrawItem::half_samples: the samples View3D chose (wheel_blur.w), depth test and writes on those alone.
     gl_SampleMask[0] = int(u.wheel_blur.w + 0.5);
 #endif
+    // NO_KILL (PipelineKey::no_kill): the draws of which nothing is discarded (no alpha test, no fade, no
+    // triangle dropped at GT3's guard band or far plane; View3D checks each one). A shader that can
+    // discard makes GPUs test the depth after shading when it also writes the depth, and the pixels
+    // hidden behind what is already drawn are then shaded for nothing; without one they are not.
+#ifndef NO_KILL
     if (v_fog_w.y > 0.0 || faded_out()) discard;
+#endif
     v_color = u.output_mode.y > 0.5 ? v_color_in * gl_FragCoord.w : v_color_in;
     v_lit = v_lit_w * gl_FragCoord.w;
     v_fog = v_fog_w.x * gl_FragCoord.w;
@@ -504,4 +531,5 @@ void main() {
     // c5 << 3).
     if (u.output_mode.x > 0.5) o_color.rgb = floor(clamp(o_color.rgb, 0.0, 1.0) * (255.0 / 8.0) + 1e-4) * (8.0 / 255.0);
 #endif
+#endif // POST
 }
