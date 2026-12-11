@@ -104,6 +104,11 @@ struct PipelineKey {
     // Writes the depth whatever is there and no colour: View3D's depth reset after an item
     // (DrawItem::depth_reset).
     bool depth_reset = false;
+    // A draw of the general shader (not plain) of which no fragment is discarded (no alpha test, fade or dropped
+    // triangle; View3D's draw_prim decides): model.frag's NO_KILL variant, only in the Switch's deko3d build (the plain
+    // draws have no_discard). With a shader that can discard and depth writes, GPUs test the depth after shading (the
+    // pixels hidden behind what is drawn are shaded all the same); these test it first.
+    bool no_kill = false;
     // A small depth bias towards the eye (scene::kCoplanarOverlay): wins over the earlier face it
     // lies on, as GT3's Z buffer lets it.
     bool depth_bias = false;
@@ -157,6 +162,13 @@ struct PipelineKey {
     // (params.x past 4), the share of the pixel's samples it covers.
     bool alpha_coverage = false;
     auto operator<=>(const PipelineKey&) const = default;
+    // Draws with the general model.frag, which can take no_kill: the key's part of View3D's condition (the
+    // primitive's is View3D's).
+    bool no_kill_key() const {
+        return !plain && !no_discard && !fast_plain && !env_refl && !post && !clipped && !spin_copy && !spin_mask &&
+               !half_samples && !depth_only && !depth_reset && !prepass && !fx && !gs_filter && !resample && !alpha_fill &&
+               !alpha_zero && !transmission && !depth_bias && !alpha_coverage && !lines;
+    }
     u64 pack() const {
         return (u64(blend) & 7ull) | ((u64(cull) & 3ull) << 3) | (u64(depth_write) << 5) | (u64(lines) << 6) |
                (u64(coverage) << 7) | (u64(transmission) << 8) | ((u64(alpha) & 3ull) << 9) | (u64(single) << 11) |
@@ -167,12 +179,12 @@ struct PipelineKey {
                (u64(alpha_fill) << 29) | (u64(cover) << 30) | ((u64(cover_alpha) & 3ull) << 31) |
                ((u64(offscreen) & 7ull) << 33) | (u64(no_discard) << 36) | (u64(post) << 37) |
                (u64(env_refl) << 38) | (u64(fast_plain) << 39) | (u64(fast_uvr) << 40) | (u64(alpha_zero) << 41) |
-               (u64(alpha_coverage) << 42);
+               (u64(alpha_coverage) << 42) | (u64(no_kill) << 43);
     }
 };
 // pack() keeps every field, in the values each takes (blend up to 5, stencil up to 6, cull, alpha and cover_alpha up to
 // 2, offscreen up to 5): one added to the key needs its bits there too.
-static_assert(sizeof(PipelineKey) == 34, "PipelineKey has a new field: give it bits in pack()");
+static_assert(sizeof(PipelineKey) == 35, "PipelineKey has a new field: give it bits in pack()");
 
 struct WarmDevice; // render/warm_keys.h
 
@@ -316,6 +328,8 @@ public:
     bool spin_copies() const { return vs_copy_ && fs_copy_; }
     // The HALF_SAMPLES variant was created and the 3D pass has samples to halve (not OpenGL ES 3.0: no sample masks).
     bool half_samples() const { return fs_half_ && !gles_ && msaa() > 1; }
+    // The NO_KILL shader variant was created (PipelineKey::no_kill: only the Switch's deko3d build has it).
+    bool no_kill() const { return fs_nokill_ != nullptr; }
     int msaa() const { return 1 << int(samples_); }
     // The MSAA levels the GPU draws the 3D pass with (1 = off), lowest first.
     std::vector<int> msaa_levels() const;
@@ -442,7 +456,8 @@ private:
         AlphaFillFragment,
         AlphaZeroFragment,
         PresentGradeFragment,
-        HalfFragment
+        HalfFragment,
+        NoKillFragment // (not in make_shader's table: only the deko3d build has it)
     };
     SDL_GPUShader* make_shader(Stage stage);
     bool create_samplers();
@@ -493,6 +508,7 @@ private:
     SDL_GPUShader* fs_alpha_fill_ = nullptr;      // PipelineKey::alpha_fill (alpha 1 only)
     SDL_GPUShader* fs_alpha_zero_ = nullptr;      // PipelineKey::alpha_zero (alpha 0 only)
     SDL_GPUShader* fs_present_grade_ = nullptr;   // fused post_grade shader for SDL_GPURenderState
+    SDL_GPUShader* fs_nokill_ = nullptr;          // model.frag's NO_KILL variant (PipelineKey::no_kill; null: not used)
     // model.vert's and model.frag's SPIN_COPIES variants (null: spin_turn items drawn plain)
     SDL_GPUShader *vs_copy_ = nullptr, *fs_copy_ = nullptr;
     SDL_GPUShader* fs_half_ = nullptr; // model.frag's HALF_SAMPLES variant (PipelineKey::half_samples)

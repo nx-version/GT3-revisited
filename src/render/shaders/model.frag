@@ -496,12 +496,16 @@ void shade() {
         float ta = wheel_texture(v_uv).a;
         float under_ref = u.params.x >= 2.0 ? u.params.x - 2.0 : u.params.x;
         if (under_ref >= 0.0 && ta <= under_ref) ta = u.env_c1.w;
+#ifndef NO_KILL
         else if (u.params.x >= 2.0) discard;
+#endif
         float ad = v_color.a * ta;
         // GS TEST.DATE with DATM 0: only where Ad < 0x80 (0x80 = 1.0 here), not on texels at full
         // reflectivity. (The 0x80 an earlier reflection pass leaves: the decoder drops the
         // triangles such a pass repeats.)
+#ifndef NO_KILL
         if (u.output_mode.w > 0.5 && ad > 254.0 / 255.0) discard;
+#endif
         vec3 n = normalize(v_normal);
         if (!gl_FrontFacing) n = -n;
         vec3 view = normalize(v_world - u.camera_pos.xyz);
@@ -559,7 +563,7 @@ void shade() {
         o_color = c;
         return;
     }
-#ifndef NO_DISCARD
+#if !defined(NO_DISCARD) && !defined(NO_KILL)
     // Alpha test: discard alpha <= x; x >= 2: the inverse (keep only alpha <= x - 2), the
     // second half of a GS AFAIL = RGB_ONLY primitive.
     // params.x >= 4: alpha-to-coverage (PipelineKey::alpha_coverage), ref + 4 with 2 samples, ref + 8 with 4 or more; a
@@ -772,7 +776,12 @@ void main() {
     // DrawItem::half_samples: the samples View3D chose (wheel_blur.w), depth test and writes on those alone.
     gl_SampleMask[0] = int(u.wheel_blur.w + 0.5);
 #endif
-#ifndef NO_DISCARD
+    // NO_KILL (PipelineKey::no_kill, the Switch's deko3d build): the general shader's draws of which nothing is
+    // discarded (no alpha test, no fade, no triangle dropped at GT3's guard band or far plane; View3D checks each
+    // one), as NO_DISCARD is for the plain ones but with the general shading kept. A shader that can discard makes
+    // GPUs test the depth after shading when it also writes the depth, and the pixels hidden behind what is already
+    // drawn are then shaded for nothing; without one they are not.
+#if !defined(NO_DISCARD) && !defined(NO_KILL)
     g_faded = faded_out();
     if (v_fog_w.y > 0.0 || (g_faded && u.params.x < 4.0)) discard;
 #endif
