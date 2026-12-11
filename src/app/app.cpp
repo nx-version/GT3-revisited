@@ -92,6 +92,9 @@ const SDL_DialogFileFilter kDiscFilters[] = {
 // Android's content:// are kept as they are.
 std::string absolute_disc_path(const std::string& path) {
     if (path.empty() || path.find("://") != std::string::npos) return path;
+#if defined(__SWITCH__)
+    if (path.rfind("sdmc:/", 0) == 0) return path; // (the SD card's paths are absolute already)
+#endif
     std::error_code ec;
     std::filesystem::path p(std::u8string(path.begin(), path.end())); // UTF-8 on every platform
     if (p.is_absolute()) return path;
@@ -120,7 +123,8 @@ bool App::init(int argc, char** argv) {
     // gt3r [disc.iso] [--browse <path in GT3.VOL>] [--screen <name>] [--shot <out.png>]
     // Platforms without a command line (Android) can put one argument per line
     // in <user data>/args.txt. --env NAME=value sets the testing variables where there are none.
-    std::vector<std::string> args(argv + 1, argv + argc);
+    // (argc may be 0: a Switch emulator's direct start passes no program name.)
+    std::vector<std::string> args(argv + std::min(argc, 1), argv + argc);
     bool device_test_copy = false; // (its arguments are its own: not args.txt's)
     for (int i = 1; i < argc; ++i) device_test_copy = device_test_copy || std::string_view(argv[i]) == "--device-test";
     if (auto extra = device_test_copy ? std::nullopt : read_host_file(game::user_data_dir() + "args.txt")) {
@@ -197,7 +201,12 @@ bool App::init(int argc, char** argv) {
 #endif
     // Windowless: no gamepads, joysticks or sensors opened (the player's own stay theirs).
     const bool benchmark_input_locked = benchmark::benchmark_requested(args);
-    const SDL_InitFlags input_flags = windowless_ || benchmark_input_locked ? 0 : SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_SENSOR;
+#if defined(__SWITCH__)
+    const SDL_InitFlags devices = SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK; // (no sensor driver)
+#else
+    const SDL_InitFlags devices = SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_SENSOR;
+#endif
+    const SDL_InitFlags input_flags = windowless_ || benchmark_input_locked ? 0 : devices;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | input_flags)) {
         LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
         return false;
@@ -249,7 +258,7 @@ bool App::init(int argc, char** argv) {
     // [video] fullscreen = on at start), leaving no way out but F11.
     SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY, "1");
     SDL_WindowFlags win_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(__SWITCH__)
     win_flags |= SDL_WINDOW_FULLSCREEN; // immersive: hide system bars
 #endif
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
@@ -262,7 +271,11 @@ bool App::init(int argc, char** argv) {
         phone_sim_ = true;
         win_flags &= ~SDL_WINDOW_FULLSCREEN;
     }
+#if defined(__SWITCH__)
+    touch_ui_ = false; // (a console: pads, as on a PC)
+#else
     touch_ui_ = platform::is_mobile() || phone_sim_;
+#endif
     // Windowless: never shown, never focused, never fullscreen (the picture is the same size as a window's).
     if (windowless_) win_flags = (win_flags & ~SDL_WINDOW_FULLSCREEN) | SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE;
     // The device test's copy on a computer: a window over the game's, its size (device_test_setup).
@@ -418,6 +431,14 @@ bool App::init(int argc, char** argv) {
     }
     if (!disc_path.empty()) last_error_ = open_disc(disc_path);
     else open_saved_disc(config_.get("game", "disc").value_or(""));
+#if defined(__SWITCH__)
+    // The usual places on the SD card, when no disc was remembered: only those there (a missing one tried would show
+    // as the failed disc in Settings, a path the player never chose).
+    if (!disc_)
+        for (const char* p : {"sdmc:/switch/gt3r/gt3.iso", "sdmc:/switch/gt3r/GT3.iso", "sdmc:/switch/gt3r/gt3.chd",
+                              "sdmc:/switch/gt3r/GT3.chd", "sdmc:/switch/gt3/gt3.iso"})
+            if (host_path_exists(p) && open_disc(p).empty() && disc_) break;
+#endif
     // The game's own file browser, where the system's file window cannot be used (platform/file_window.h): first in a headset,
     // which shows only the game's pages.
     platform::set_game_file_browser([this](platform::FileWindowRequest request, platform::FileWindowAnswer answer) {
@@ -985,6 +1006,10 @@ void App::show_open_dialog() {
         LOG_INFO("Windowless run: no file dialog");
         return;
     }
+#if defined(__SWITCH__)
+    push(make_disc_picker_screen()); // (SDL has no file dialog on Switch: the SD card's own browser)
+    return;
+#endif
     // iOS: SDL has no file dialog there; the system's document picker opens the image in place.
     if (platform::show_document_picker(window_, kDiscFilters, SDL_arraysize(kDiscFilters), [this](std::string path) {
             if (!path.empty()) set_dialog_result(std::move(path));

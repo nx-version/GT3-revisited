@@ -681,6 +681,9 @@ std::string user_data_dir() {
     // its data in one folder of its own, which it moves, backs up and keeps through updates. It wins
     // over portable.ini and the per-user folder.
     if (std::string launcher = platform::launcher_data_dir(); !launcher.empty()) return launcher;
+#if defined(__SWITCH__)
+    return "sdmc:/switch/gt3r/"; // (beside the .nro: the disc image, saves, config and log)
+#endif
 #if defined(SDL_PLATFORM_IOS)
     // iOS: the app's Documents, which the Files app and Finder show as GT3 Revisited
     // (UIFileSharingEnabled): mods and the disc image go in, screenshots and saves come out, as
