@@ -2621,6 +2621,7 @@ void View3D::encode(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Ma
     }
     push_lighting(VertexLighting{});
     bool vl_on = false;
+    const bool no_kill_on = ctx_.no_kill();
     const bool spin_mask = which == Items::SpinMask;
     // half 6: the second draw of a scene::kFrameAlpha pass whose alpha reaches the full 0x80 on some of
     // its fragments: those set the stencil's full bit, nothing else (draw_prim). In a picture over a transparent
@@ -2842,6 +2843,13 @@ void View3D::encode(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Ma
         key.alpha_coverage = v.item->alpha_coverage && (key.fast_plain || slow_plain) && alpha_test_active && !blended_p && half == 0 &&
                              key.alpha != AlphaWrite::Only && !key.accum && !key.single && !key.offscreen && !osp_pass_ &&
                              !one_sample_pass_ && ctx_.sample_count() != SDL_GPU_SAMPLECOUNT_1;
+        // A draw of the general shader of which nothing is discarded: no alpha test, fade or destination-alpha test, and
+        // model.vert drops nothing of it (prim_no_clip: no triangle at GT3's guard band, nothing past its far plane). It
+        // draws with the shader that cannot discard (PipelineKey::no_kill, where it exists: the Switch's deko3d build), as
+        // the plain draws do with no_discard. Not the pictures composited over the 2D frame (transmission) nor the coplanar
+        // overlays (depth_bias): kept on the shaders they always had. The fragment uniforms check it again below.
+        key.no_kill = no_kill_on && key.no_kill_key() && prim_no_clip && !alpha_test_active && v.item->fade >= 1.0f &&
+                      !v.item->wheel_blur && half <= 1 && !((p.flags & scene::kDestAlphaTest) && key.stencil != 3);
         if (!bind(key)) return;
         use_mesh(v, false);
         // Zero-sampler, zero-UBO fast path (no_color_frag / alpha_zero_frag): skips all uniform/sampler work.
@@ -3230,6 +3238,12 @@ void View3D::encode(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Ma
             push_lighting(vl);
             vl_on = vertex_lit || vertex_env || color_2x;
         }
+        // PipelineKey::no_kill (chosen above) only where these uniforms discard nothing either (model.frag: the alpha
+        // test params.x, the destination-alpha test output_mode.w, the fade wheel_blur.z); else the general shader.
+        if (key.no_kill && !(fu.params[0] < 0 && fu.output[3] < 0.5f && fu.wheel_blur[2] == 0.0f)) {
+            key.no_kill = false;
+            if (!bind(key)) return;
+        }
         push_fragment(fu);
         const u32 first = v.mesh->index_offset + p.first_index;
         const s32 voff = model->draw_vertex_offset(*v.mesh);
@@ -3251,6 +3265,7 @@ void View3D::encode(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Ma
         clip_key.clipped = true;
         clip_key.no_discard = false;
         clip_key.env_refl = false;
+        clip_key.no_kill = false; // (model.vert's CLIPPED variant drops the pieces the static draw keeps)
         if (!bind(clip_key)) return;
         flush();
         SDL_GPUBufferBinding vb{clip_.vb, 0};

@@ -230,6 +230,7 @@ bool GpuContext::init(SDL_Window* window, const GpuOptions& options) {
     fs_alpha_fill_ = make_shader(Stage::AlphaFillFragment);
     fs_alpha_zero_ = make_shader(Stage::AlphaZeroFragment);
     fs_present_grade_ = make_shader(Stage::PresentGradeFragment);
+    fs_nokill_ = make_shader(Stage::NoKillFragment); // (null where it is not generated: only the Switch's deko3d build has it)
     if (!vs_ || !vs_clipped_ || !vs_fast_ || !vs_depth_ || !fs_ || !fs_plain_ || !fs_opaque_ || !fs_fast_plain_ ||
         !fs_fast_opaque_ || !fs_fast_uvr_ || !fs_fast_uvr_opaque_ || !fs_post_ || !fs_env_ || !fs_filter_ ||
         !fs_resample_ || !fs_fx_ || !fs_no_color_ || !fs_alpha_fill_ || !fs_alpha_zero_ || !fs_present_grade_)
@@ -312,6 +313,7 @@ GpuContext::~GpuContext() {
         if (fs_alpha_fill_) SDL_ReleaseGPUShader(device_, fs_alpha_fill_);
         if (fs_alpha_zero_) SDL_ReleaseGPUShader(device_, fs_alpha_zero_);
         if (fs_present_grade_) SDL_ReleaseGPUShader(device_, fs_present_grade_);
+        if (fs_nokill_) SDL_ReleaseGPUShader(device_, fs_nokill_);
     }
     if (renderer_) SDL_DestroyRenderer(renderer_); // releases the window claim
     if (device_) SDL_DestroyGPUDevice(device_);
@@ -342,6 +344,16 @@ SDL_GPUShader* GpuContext::make_shader(Stage stage) {
                                        GT3R_SHADER_CODE(alpha_zero_frag),
                                        GT3R_SHADER_CODE(present_grade_frag),
                                        GT3R_SHADER_CODE(model_frag_half)};
+    if (stage == Stage::NoKillFragment) {
+#if GT3R_DEKO
+        // (Only the Switch's deko3d build has it: cmake/switch/deko_shaders.py's DEKO_ONLY.)
+        ShaderCode code{};
+        code.dksh = shaders::model_frag_nokill_dksh, code.dksh_size = sizeof(shaders::model_frag_nokill_dksh);
+        return create_shader(code, false, 3, 1);
+#else
+        return nullptr;
+#endif
+    }
     if (stage == Stage::NoColorFragment || stage == Stage::AlphaFillFragment || stage == Stage::AlphaZeroFragment)
         return create_shader(kCode[size_t(stage)], false, 0, 0);
     if (stage == Stage::DepthVertex)
@@ -1111,6 +1123,13 @@ void GpuContext::warm_pipelines() {
             if (k.spin_copy && !spin_copies()) continue;
             if (k.stencil && !stencil_) continue;
             if (seen.insert(k.pack()).second) unique.push_back(k);
+            // The general shader's keys again with model.frag's NO_KILL variant (PipelineKey::no_kill), where it exists:
+            // View3D draws with it what it finds nothing of discarded. (Not the one-sample passes': never drawn with it.)
+            if (no_kill() && k.no_kill_key() && !k.single) {
+                PipelineKey nk = k;
+                nk.no_kill = true;
+                if (seen.insert(nk.pack()).second) unique.push_back(nk);
+            }
         }
         keys = std::move(unique);
     }
@@ -1152,12 +1171,12 @@ SDL_GPUGraphicsPipeline* GpuContext::pipeline(const PipelineKey& key) {
     SDL_GPUGraphicsPipeline* p = create_pipeline(key);
     LOG_INFO("3D pipeline built on first use in %.0f ms: blend %d, cull %d, depth write %d, lines %d, coverage %d, "
              "alpha %d, spin copy %d, spin mask %d, depth only %d, depth reset %d, fx %d, plain %d, fast plain %d, fast uvr %d, "
-             "no discard %d, post %d, env refl %d, gs filter %d, resample %d, single %d, clipped %d, depth bias %d, "
+             "no discard %d, no kill %d, post %d, env refl %d, gs filter %d, resample %d, single %d, clipped %d, depth bias %d, "
              "half samples %d, prepass %d, transmission %d, stencil %d, cover %d, cover alpha %d, alpha fill %d, offscreen %d",
              double(SDL_GetTicksNS() - t0) / 1e6, int(key.blend), int(key.cull), int(key.depth_write), int(key.lines),
              int(key.coverage), int(key.alpha), int(key.spin_copy), int(key.spin_mask), int(key.depth_only), int(key.depth_reset),
-             int(key.fx), int(key.plain), int(key.fast_plain), int(key.fast_uvr), int(key.no_discard), int(key.post), int(key.env_refl),
-             int(key.gs_filter), int(key.resample), int(key.single),
+             int(key.fx), int(key.plain), int(key.fast_plain), int(key.fast_uvr), int(key.no_discard), int(key.no_kill), int(key.post),
+             int(key.env_refl), int(key.gs_filter), int(key.resample), int(key.single),
              int(key.clipped), int(key.depth_bias), int(key.half_samples), int(key.prepass), int(key.transmission),
              int(key.stencil), int(key.cover), int(key.cover_alpha), int(key.alpha_fill), int(key.offscreen));
     std::lock_guard lock(pipelines_mutex_);
@@ -1343,6 +1362,7 @@ SDL_GPUGraphicsPipeline* GpuContext::create_pipeline(const PipelineKey& key) {
                            : key.plain && key.fast_plain                                        ? fs_fast_plain_
                            : key.plain && key.no_discard                                        ? fs_opaque_
                            : key.plain                                                          ? fs_plain_
+                           : key.no_kill && fs_nokill_                                          ? fs_nokill_
                                                                                                 : fs_;
     info.vertex_input_state.vertex_buffer_descriptions = &vb;
     info.vertex_input_state.num_vertex_buffers = 1;
