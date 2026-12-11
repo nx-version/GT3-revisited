@@ -4,6 +4,7 @@
 #include "formats/model/gltf_state.h"
 #include "formats/tex1.h"
 #include "formats/tex1_writer.h"
+#include "platform/hooks.h"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +15,6 @@
 #include <map>
 #include <optional>
 #include <regex>
-#include <thread>
 
 namespace gt3r::course {
 
@@ -612,7 +612,7 @@ PlainTextures plain_textures(const scene::Model& model, u32 capacity) {
     std::vector<tex1::Source> made(uses.size());
     std::vector<u32> blocks(uses.size());
     std::vector<std::string> wrong(uses.size()); // (the work must not throw)
-    parallel_for(uses.size(), std::clamp(std::thread::hardware_concurrency(), 1u, 4u), [&](size_t i) {
+    parallel_for(uses.size(), std::clamp(platform::worker_cores(), 1u, 4u), [&](size_t i) {
         try {
             const scene::Texture& pic = model.textures[size_t(uses[i].first)];
             std::vector<u32> rgba(pic.rgba.begin(), pic.rgba.end());
