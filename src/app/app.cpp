@@ -25,6 +25,7 @@
 #include "platform/ios_files.h"
 #include "platform/launcher.h"
 #include "platform/music_folder.h"
+#include "platform/hooks.h"
 #include "platform/recent_discs.h"
 #include "platform/render_scale.h"
 #include "platform/mac_layer.h"
@@ -1102,8 +1103,10 @@ SDL_AppResult App::iterate() {
     // Automatic car detail first: a slow frame takes the added detail away before the resolution, and the detail grows
     // before the resolution does. One of them at a time judges the frames.
     detail_.frame(frame_s * 1000.0);
+    // (every frame: also while it is off, platform/hooks.h)
+    const double wait_ms = platform::gpu_wait_ms(present_ms, frame_s * 1000.0, double(SDL_GetTicksNS() - now) / 1e6);
     if (const double ms = detail_.for_resolution(frame_s * 1000.0); dyn_on_ && !hold_scale_ && ms >= 0) {
-        float s = dyn_.frame(ms, present_ms);
+        float s = dyn_.frame(ms, wait_ms);
         if (const double c = dyn_cycle_s(); c > 0) { // testing: down to 50% and back up every c seconds
             const double t = std::fmod(double(SDL_GetTicksNS()) / 1e9 / c, 1.0);
             const float top = dyn_.max_scale(), k = render::DynamicScale::kStep;
