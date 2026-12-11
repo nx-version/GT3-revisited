@@ -6,6 +6,7 @@
 #include "app/online_pickers.h"
 #include "app/screen_race_impl.h"
 #include "race/course_ahead.h"
+#include "platform/hooks.h"
 
 #include "base/parallel_for.h"
 #include "formats/texture_pack.h"
@@ -562,6 +563,7 @@ void RaceScreen::restart(bool built) {
         recorder_.set_custom_colors(std::move(colors));
     }
     begin_license();
+    platform::on_race_start(); // (a platform's clocks for the start)
 }
 
 void RaceScreen::take_live_condition() {
@@ -1039,7 +1041,7 @@ void RaceScreen::load_opponent_cars(App& app, const RaceField& f) {
     // that many at a time: each group's uploads, left for this thread (render::DeferredUploads), run before the next
     // starts, so only a group's textures wait for them. The disc is read by one builder at a time (a mod's files come
     // from its archive).
-    const unsigned threads = std::clamp(std::thread::hardware_concurrency(), 1u, 5u);
+    const unsigned threads = std::clamp(platform::worker_cores(), 1u, 5u);
     std::vector<const Opponent*> todo;
     std::set<race::KeptModels<CarVisual>::Key> queued;
     for (const Opponent& o : opponents)
