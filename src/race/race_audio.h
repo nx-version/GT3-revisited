@@ -156,6 +156,10 @@ public:
     // Benchmark playback: one song only, without synchronizing the stored playlist back to
     // every race song on the disc. The playlist is in memory and never persisted.
     void load_fixed_playlist(AudioEngine& audio, Vfs& vfs, u64 song_id);
+    // Switch: reads the disc song play_race_song would play next ahead, on a thread (AudioEngine::prefetch_music), so it starts
+    // without the main thread reading its ~10 MB (a 233 ms stop when the race music began). The same song plays
+    // either way; a song it cannot tell (the player's own, a random pick between Original and Custom) is not read.
+    void prefetch_next(AudioEngine& audio, Vfs& vfs);
     const RacePlaylist& playlist() const { return playlist_; }
     // The playlist's text after a race song was taken (to be saved), once; else nothing.
     std::optional<std::string> take_playlist_change();
@@ -213,6 +217,7 @@ private:
     };
     void play_race_song(AudioEngine& audio, Vfs& vfs, float volume, bool resume = true);
     std::optional<Played> take_next(); // the next song of the source playing
+    std::optional<Played> peek_next() const; // what play_race_song would play next, if it can be told
     bool can_play(const Played& song) const; // set_first_song's song, in the source playing now
     void ease_trim(AudioEngine& audio);      // the player's song toward its loudness gain
     bool play(AudioEngine& audio, Vfs& vfs, const Played& song, float volume, bool resume);
