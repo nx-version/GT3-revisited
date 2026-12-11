@@ -179,7 +179,7 @@ endif()
 # A mod's GLSL post-process passes are compiled when the game loads them: glslang to SPIR-V
 # (Vulkan), SPIRV-Cross from that to MSL (Metal) and GLSL ES (OpenGL ES). Off: shader mods are
 # listed but not drawn. gt3r_shader_mods links them and defines GT3R_SHADER_MODS for the engine.
-if(EMSCRIPTEN)
+if(EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch") # (deko3d takes neither SPIR-V, MSL nor GLSL)
   set(_gt3r_shader_mods_default OFF)
 else()
   set(_gt3r_shader_mods_default ON)

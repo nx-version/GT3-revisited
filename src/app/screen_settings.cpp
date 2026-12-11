@@ -2889,8 +2889,12 @@ private:
         heading("About");
         info("Made by", src.made_by());
         auto page = [this](const char* label, const std::string& address) {
+#if defined(__SWITCH__)
+            info(label, address); // (no browser to open it in)
+#else
             const std::string url = "https://" + address;
             action(label, "Opens " + url + " in your browser.", address, [url] { open_web_page(url); });
+#endif
         };
         if (src.fork()) page("This version", src.repository);
         page(src.fork() ? "Based on" : "Project page", src.upstream);

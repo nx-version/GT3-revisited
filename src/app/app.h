@@ -506,6 +506,9 @@ private:
 std::unique_ptr<Screen> make_setup_screen();
 // The game's own file browser (platform/file_window.h): a file to open, a folder, or a place to save a file.
 std::unique_ptr<Screen> make_file_browser_screen(platform::FileWindowRequest request, platform::FileWindowAnswer answer);
+#if defined(__SWITCH__)
+std::unique_ptr<Screen> make_disc_picker_screen();
+#endif
 std::unique_ptr<Screen> make_hub_screen();       // home menu under the game
 std::unique_ptr<Screen> make_developer_screen(); // Developer options (tools)
 std::unique_ptr<Screen> make_suspended_screen(); // the suspended races, to resume or delete
