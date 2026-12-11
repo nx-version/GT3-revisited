@@ -4,6 +4,7 @@
 #include "base/log.h"
 #include "base/sha256.h"
 #include "gt3r_version.h"
+#include "platform/hooks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -158,6 +159,7 @@ void Session::start_rx() {
     if (const char* f = std::getenv("GT3R_NET_FORCE_RELAY"); f && *f && *f != '0') block_direct_ = true;
     rx_run_ = true;
     rx_ = std::thread([this] {
+        platform::background_thread();
         u8 buf[2048];
         while (rx_run_) {
             if (!sock_.wait_readable(5)) continue;

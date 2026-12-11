@@ -2,6 +2,7 @@
 
 #include "base/log.h"
 #include "formats/pcsx2_textures.h"
+#include "platform/hooks.h"
 #include "vfs/vfs.h"
 
 #include <SDL3/SDL_timer.h>
@@ -43,7 +44,8 @@ void Pcsx2Relister::start(const Vfs& vfs) {
     }
     // Detached: a pack's listing can take long through a documents provider, and it never holds up the game's exit.
     // The thread only touches its own shared state.
-    std::thread([st = state_, packs = std::move(packs)]() mutable {
+    platform::let_go(std::thread([st = state_, packs = std::move(packs)]() mutable {
+        platform::background_thread();
         for (State::Pack& p : packs) {
             const Uint64 t0 = SDL_GetTicksNS();
             p.pictures = texture_pack::pcsx2_pictures_in(p.folder);
@@ -53,7 +55,7 @@ void Pcsx2Relister::start(const Vfs& vfs) {
         for (State::Pack& p : packs) st->done.push_back(std::move(p));
         st->running = false;
         st->cv.notify_all();
-    }).detach();
+    }));
 }
 
 bool Pcsx2Relister::finish(Vfs& vfs) {
