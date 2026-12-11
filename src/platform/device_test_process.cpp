@@ -53,7 +53,7 @@ std::string own_executable_path() {
 }
 
 bool device_test_available() {
-#if defined(SDL_PLATFORM_IOS)
+#if defined(SDL_PLATFORM_IOS) || defined(__SWITCH__) // (no second process to run it in)
     return false;
 #else
     return true;

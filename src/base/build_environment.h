@@ -30,6 +30,8 @@ inline std::string platform() {
     const char* os = "macOS";
 #elif defined(__linux__)
     const char* os = "Linux";
+#elif defined(__SWITCH__)
+    const char* os = "Nintendo Switch";
 #else
     const char* os = "Unknown";
 #endif
