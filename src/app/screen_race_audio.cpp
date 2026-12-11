@@ -84,7 +84,13 @@ void RaceScreen::music_cues(App& app) {
         app.config().set("music", "race_song", *song);
         save = true;
     }
+#if defined(__SWITCH__)
+    // Kept in the config in memory and written when the race closes (~RaceScreen): written here, the SD card stopped
+    // the race for about 200 ms at every new song.
+    if (save) config_unsaved_ = true;
+#else
     if (save) app.save_config();
+#endif
     if (music_.take_custom_change()) app.music_library().save_playlist();
 }
 
