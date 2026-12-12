@@ -35,7 +35,7 @@ start; the game remembers it.
 ## Quitting
 
 Quit from the game's menu, or close it from the HOME Menu as any software: either way the game writes its settings
-and saves before it ends.
+and saves before it ends. A race closed that way can be continued later with "Resume race".
 
 ## Files
 
@@ -50,6 +50,11 @@ mode the GPU is slower, and the dynamic resolution lowers the 3D picture's resol
 where the starting grid draws the most, the GPU clock is raised for 15 seconds when it is lower (in handheld mode:
 to 768 MHz on the charger, 460.8 MHz on battery) and put back afterwards. Pulling the charger out in those seconds
 lowers it to the battery's clock; docking or undocking leaves the clock to the system.
+
+## Not in this build
+
+- Shader mods: they are listed, but not drawn (the build has no shader compiler).
+- The performance benchmark: choose the graphics settings yourself.
 
 ## Not tested yet
 
