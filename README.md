@@ -1,10 +1,25 @@
 # GT3 Revisited: Nintendo Switch
 
-This branch is the Nintendo Switch build of a fork of
-[GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited)'s master after v0.9.5 (818ebf7): see [docs/SWITCH.md](docs/SWITCH.md).
-Below is GT3 Revisited's README; its downloads are on GT3 Revisited's own Releases page.
+A fork of [GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited) with a Nintendo Switch build.
+
+| Play | |
+|---|---|
+| On the Nintendo Switch (homebrew) | `gt3r-switch.zip` from this fork's [Releases](https://github.com/nx-version/GT3-revisited/releases): `gt3r.nro` with its licences, unzipped at the top of the SD card ([docs/SWITCH.md](docs/SWITCH.md)) |
+| On Windows, macOS, Linux, Android, iOS, Meta Quest and PC VR | GT3 Revisited's [Releases](https://github.com/matt-pulsipher/GT3-revisited/releases) |
+
+| Branch | |
+|---|---|
+| `switch` | the Switch build, on GT3 Revisited's master after v0.9.5 (16ee79f) |
+| `master` | GT3 Revisited's, unchanged |
+
+You need a disc image of your own copy of the game; nothing from the game is in the download. The fork is MIT, as GT3
+Revisited. The releases are built by hand.
 
 ---
+
+*Below is GT3 Revisited's README, unchanged. Its links to Releases, nightly builds, Issues and Discussions point to
+this fork, which only has the Switch build; for the other platforms use
+[GT3 Revisited's Releases](https://github.com/matt-pulsipher/GT3-revisited/releases).*
 
 # GT3 Revisited
 
