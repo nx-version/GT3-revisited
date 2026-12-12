@@ -9,7 +9,7 @@ A fork of [GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited) with 
 
 | Branch | |
 |---|---|
-| `switch` | the Switch build, on GT3 Revisited's master after v0.9.5 (16ee79f) |
+| `switch` | the Switch build, on GT3 Revisited v0.9.6 |
 | `master` | GT3 Revisited's, unchanged |
 
 You need a disc image of your own copy of the game; nothing from the game is in the download. The fork is MIT, as GT3
