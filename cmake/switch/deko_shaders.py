@@ -24,12 +24,26 @@ import sys
 DEKO_ONLY = [("model_frag_nokill", "model.frag", ["NO_KILL"], [])]
 
 
-def shader_list(shader_dir):
+def literal_list(shader_dir, name):
     tree = ast.parse(open(os.path.join(shader_dir, "compile_shaders.py"), encoding="utf-8").read())
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SHADERS" for t in node.targets):
-            return ast.literal_eval(node.value) + DEKO_ONLY
-    raise SystemExit("compile_shaders.py: no SHADERS list")
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    return None
+
+
+def shader_list(shader_dir):
+    shaders = literal_list(shader_dir, "SHADERS")
+    if shaders is None:
+        raise SystemExit("compile_shaders.py: no SHADERS list")
+    return shaders + DEKO_ONLY
+
+
+def placeholder_list(shader_dir):
+    # The optional rendering passes' shaders (compile_shaders.py's CINEMA list, render/cinema_pass.cpp): this build
+    # never makes them (GpuContext::cinema_supported needs SPIR-V or MSL, which deko3d does not take), but
+    # GT3R_SHADER_CODE names their <name>_dksh too: an empty module each, so that the code compiles.
+    return [entry[0] for entry in (literal_list(shader_dir, "CINEMA") or [])]
 
 
 def to_uam_glsl(text, defines):
@@ -68,6 +82,9 @@ def main():
             parts.append("    " + ", ".join("0x%02x" % b for b in data[i:i + 16]) + ",")
         parts.append("};")
         parts.append("")
+    for name in placeholder_list(shader_dir):
+        parts.append("inline constexpr unsigned char %s_dksh[] = {0x00}; // (not made in this build)" % name)
+    parts.append("")
     parts.append("} // namespace gt3r::render::shaders")
     new = "\n".join(parts) + "\n"
     old = open(out, encoding="utf-8").read() if os.path.exists(out) else None
